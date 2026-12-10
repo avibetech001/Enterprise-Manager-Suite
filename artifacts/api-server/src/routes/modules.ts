@@ -2276,6 +2276,8 @@ router.post(
       const invoiceNumber =
         issuer === "twist_entertainment"
           ? `INV${String(created.id).padStart(6, "0")}`
+          : issuer === "avibetech"
+            ? `AVB-${String(created.id).padStart(6, "0")}`
           : `INV-${String(created.id).padStart(4, "0")}`;
       const [finalized] = await tx
         .update(invoicesTable)

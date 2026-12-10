@@ -46,13 +46,27 @@ import { toast } from "sonner";
 import { jsPDF } from "jspdf";
 import logoUrl from "@/assets/invoice-logo.png";
 import twistLogoUrl from "@/assets/twist-logo.png";
+import avibeLogoUrl from "@/assets/avibetech-logo.png";
 import notoRegularUrl from "@/assets/NotoSans-Regular.ttf";
 import notoBoldUrl from "@/assets/NotoSans-Bold.ttf";
 
 // ---------------------------------------------------------------------------
 // Company letterhead details (from the official invoice template)
 // ---------------------------------------------------------------------------
-const COMPANY = {
+type IssuerKey = "fifth_element" | "twist_entertainment" | "avibetech";
+type InvoiceIssuerProfile = {
+  key: IssuerKey;
+  label: string;
+  name: string;
+  logoHeightRatio?: number;
+  tin?: string;
+  addressLines?: string[];
+  bankAccountName?: string;
+  bankAccountNumber?: string;
+  bankName?: string;
+};
+
+const COMPANY: InvoiceIssuerProfile = {
   key: "fifth_element",
   label: "5th Element Media Group",
   name: "5TH ELEMENT MEDIA GROUP",
@@ -68,7 +82,7 @@ const COMPANY = {
   bankName: "Access Bank",
 };
 
-const TWIST_COMPANY = {
+const TWIST_COMPANY: InvoiceIssuerProfile = {
   key: "twist_entertainment",
   label: "Twist Entertainment",
   name: "TWIST ENTERTAINMENT",
@@ -77,10 +91,23 @@ const TWIST_COMPANY = {
   bankName: "Zenith Bank",
 };
 
-type IssuerKey = "fifth_element" | "twist_entertainment";
+const AVIBE_COMPANY: InvoiceIssuerProfile = {
+  key: "avibetech",
+  label: "AvibeTech",
+  name: "AVIBETECH",
+  logoHeightRatio: 541 / 1369,
+};
 
-function issuerProfile(issuer: Invoice["issuer"]) {
-  return issuer === "twist_entertainment" ? TWIST_COMPANY : COMPANY;
+function issuerProfile(issuer: Invoice["issuer"]): InvoiceIssuerProfile {
+  if (issuer === "twist_entertainment") return TWIST_COMPANY;
+  if (issuer === "avibetech") return AVIBE_COMPANY;
+  return COMPANY;
+}
+
+function issuerLogoUrl(issuer: Invoice["issuer"]) {
+  if (issuer === "twist_entertainment") return twistLogoUrl;
+  if (issuer === "avibetech") return avibeLogoUrl;
+  return logoUrl;
 }
 
 const NAIRA = "\u20A6";
@@ -162,6 +189,7 @@ let pdfAssets: {
   bold: string;
   logo: string;
   twistLogo: string;
+  avibeLogo: string;
 } | null = null;
 
 async function urlToDataUrl(url: string): Promise<string> {
@@ -178,17 +206,19 @@ async function urlToDataUrl(url: string): Promise<string> {
 
 async function loadPdfAssets() {
   if (pdfAssets) return pdfAssets;
-  const [regular, bold, logo, twistLogo] = await Promise.all([
+  const [regular, bold, logo, twistLogo, avibeLogo] = await Promise.all([
     urlToDataUrl(notoRegularUrl),
     urlToDataUrl(notoBoldUrl),
     urlToDataUrl(logoUrl),
     urlToDataUrl(twistLogoUrl),
+    urlToDataUrl(avibeLogoUrl),
   ]);
   pdfAssets = {
     regular: regular.split(",")[1],
     bold: bold.split(",")[1],
     logo,
     twistLogo,
+    avibeLogo,
   };
   return pdfAssets;
 }
@@ -462,9 +492,9 @@ async function downloadTwistInvoicePdf(
   doc.setFontSize(9);
   doc.text("ALL PAYMENTS TO BE MADE TO:", margin, y + 154);
   doc.setFont("NotoSans", "normal");
-  doc.text(TWIST_COMPANY.bankAccountName, margin, y + 169);
-  doc.text(TWIST_COMPANY.bankAccountNumber, margin, y + 181);
-  doc.text(TWIST_COMPANY.bankName, margin, y + 193);
+  doc.text(TWIST_COMPANY.bankAccountName!, margin, y + 169);
+  doc.text(TWIST_COMPANY.bankAccountNumber!, margin, y + 181);
+  doc.text(TWIST_COMPANY.bankName!, margin, y + 193);
 
   const pageCount = doc.getNumberOfPages();
   for (let page = 1; page <= pageCount; page++) {
@@ -488,6 +518,9 @@ async function downloadInvoicePdf(invoice: Invoice) {
     await downloadTwistInvoicePdf(invoice, assets);
     return;
   }
+  const issuer = issuerProfile(invoice.issuer);
+  const issuerLogo =
+    invoice.issuer === "avibetech" ? assets.avibeLogo : assets.logo;
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   doc.addFileToVFS("NotoSans-Regular.ttf", assets.regular);
   doc.addFont("NotoSans-Regular.ttf", "NotoSans", "normal");
@@ -507,10 +540,10 @@ async function downloadInvoicePdf(invoice: Invoice) {
   doc.setTextColor(20);
   doc.text(invoice.status === "paid" ? "INVOICE (PAID)" : "INVOICE", margin, y);
 
-  // Logo — keep aspect ratio (688 x 240 source)
+  // Logo — keep the selected issuer's aspect ratio.
   const logoW = 150;
-  const logoH = (240 / 688) * logoW;
-  doc.addImage(assets.logo, "PNG", right - logoW, 40, logoW, logoH);
+  const logoH = (issuer.logoHeightRatio ?? 240 / 688) * logoW;
+  doc.addImage(issuerLogo, "PNG", right - logoW, 40, logoW, logoH);
 
   y += 20;
   doc.setFontSize(9);
@@ -543,7 +576,7 @@ async function downloadInvoicePdf(invoice: Invoice) {
   doc.setFont("NotoSans", "bold");
   doc.setFontSize(11);
   doc.setTextColor(20);
-  doc.text(COMPANY.name, margin, y);
+  doc.text(issuer.name, margin, y);
   const clientNameLines = doc.splitTextToSize(
     invoice.clientName.toUpperCase(),
     right - colTo,
@@ -552,15 +585,21 @@ async function downloadInvoicePdf(invoice: Invoice) {
   y += 14;
   doc.setFont("NotoSans", "normal");
   doc.setFontSize(9);
-  doc.text(COMPANY.tin, margin, y);
-  let yFrom = y + 20;
-  doc.setTextColor(110);
-  doc.text("OFFICE ADDRESS:", margin, yFrom);
-  yFrom += 13;
-  doc.setTextColor(20);
-  for (const line of COMPANY.addressLines) {
-    doc.text(line, margin, yFrom);
-    yFrom += 12;
+  let yFrom = y;
+  if (issuer.tin) {
+    doc.text(issuer.tin, margin, y + 20);
+    yFrom = y + 20;
+  }
+  if (issuer.addressLines?.length) {
+    yFrom = Math.max(yFrom, y + 20);
+    doc.setTextColor(110);
+    doc.text("OFFICE ADDRESS:", margin, yFrom);
+    yFrom += 13;
+    doc.setTextColor(20);
+    for (const line of issuer.addressLines) {
+      doc.text(line, margin, yFrom);
+      yFrom += 12;
+    }
   }
   let yTo = y + (clientNameLines.length - 1) * 13 + 20;
   if (invoice.clientAddress) {
@@ -641,12 +680,18 @@ async function downloadInvoicePdf(invoice: Invoice) {
   const footY = Math.max(y + 30, pageHeight - 170);
   doc.setDrawColor(200);
   doc.line(margin, footY - 16, right, footY - 16);
-  doc.setFont("NotoSans", "bold");
-  doc.setFontSize(9.5);
-  doc.text(COMPANY.bankAccountName, margin, footY);
-  doc.setFont("NotoSans", "normal");
-  doc.text(COMPANY.bankAccountNumber, margin, footY + 14);
-  doc.text(COMPANY.bankName, margin, footY + 28);
+  if (
+    issuer.bankAccountName &&
+    issuer.bankAccountNumber &&
+    issuer.bankName
+  ) {
+    doc.setFont("NotoSans", "bold");
+    doc.setFontSize(9.5);
+    doc.text(issuer.bankAccountName, margin, footY);
+    doc.setFont("NotoSans", "normal");
+    doc.text(issuer.bankAccountNumber, margin, footY + 14);
+    doc.text(issuer.bankName, margin, footY + 28);
+  }
 
   doc.setTextColor(110);
   doc.text("Total Net:", right - 150, footY);
@@ -1205,6 +1250,7 @@ export default function InvoicesPage() {
   };
 
   const detailTotals = detail ? invoiceTotals(detail) : null;
+  const detailIssuer = detail ? issuerProfile(detail.issuer) : null;
 
   return (
     <div className="p-6 space-y-6">
@@ -1450,12 +1496,13 @@ export default function InvoicesPage() {
                   <SelectItem value="twist_entertainment">
                     Twist Entertainment
                   </SelectItem>
+                  <SelectItem value="avibetech">AvibeTech</SelectItem>
                 </SelectContent>
               </Select>
               <p className="text-xs text-muted-foreground">
                 {editTarget
                   ? "The issuing company and invoice number cannot be changed."
-                  : "The selected company’s logo, invoice format, and bank details will be used."}
+                  : "The selected issuer’s logo and invoice format will be used. Payment details appear when provided."}
               </p>
             </div>
             <div className="space-y-2">
@@ -1640,19 +1687,27 @@ export default function InvoicesPage() {
                   </div>
                   <div className="mt-1">{statusBadge(detail.status)}</div>
                 </div>
-                <img src={logoUrl} alt="Fifth Element Media Group" className="h-14 w-auto" />
+                <img
+                  src={issuerLogoUrl(detail.issuer)}
+                  alt={detailIssuer?.label ?? "Invoice issuer"}
+                  className="h-14 w-auto"
+                />
               </div>
 
               {/* From / To */}
               <div className="grid grid-cols-2 gap-6 text-xs border-t pt-4">
                 <div>
                   <p className="text-muted-foreground mb-1">FROM</p>
-                  <p className="font-bold text-sm">{COMPANY.name}</p>
-                  <p className="italic">{COMPANY.tin}</p>
-                  <p className="text-muted-foreground mt-2">OFFICE ADDRESS:</p>
-                  {COMPANY.addressLines.map((l) => (
-                    <p key={l}>{l}</p>
-                  ))}
+                  <p className="font-bold text-sm">{detailIssuer?.name}</p>
+                  {detailIssuer?.tin && <p className="italic">{detailIssuer.tin}</p>}
+                  {detailIssuer?.addressLines?.length ? (
+                    <>
+                      <p className="text-muted-foreground mt-2">OFFICE ADDRESS:</p>
+                      {detailIssuer.addressLines.map((l) => (
+                        <p key={l}>{l}</p>
+                      ))}
+                    </>
+                  ) : null}
                 </div>
                 <div>
                   <p className="text-muted-foreground mb-1">TO</p>
@@ -1709,9 +1764,15 @@ export default function InvoicesPage() {
               {/* Footer: bank + totals */}
               <div className="grid grid-cols-2 gap-6 text-xs">
                 <div>
-                  <p className="font-bold">{COMPANY.bankAccountName}</p>
-                  <p>{COMPANY.bankAccountNumber}</p>
-                  <p>{COMPANY.bankName}</p>
+                  {detailIssuer?.bankAccountName &&
+                    detailIssuer.bankAccountNumber &&
+                    detailIssuer.bankName && (
+                      <>
+                        <p className="font-bold">{detailIssuer.bankAccountName}</p>
+                        <p>{detailIssuer.bankAccountNumber}</p>
+                        <p>{detailIssuer.bankName}</p>
+                      </>
+                    )}
                 </div>
                 <div className="space-y-1">
                   <div className="flex justify-between">

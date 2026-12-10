@@ -12,4 +12,5 @@ export type InvoiceIssuer = typeof InvoiceIssuer[keyof typeof InvoiceIssuer];
 export const InvoiceIssuer = {
   fifth_element: 'fifth_element',
   twist_entertainment: 'twist_entertainment',
+  avibetech: 'avibetech',
 } as const;

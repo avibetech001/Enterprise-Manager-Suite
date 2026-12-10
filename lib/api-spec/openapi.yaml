@@ -5088,7 +5088,7 @@ components:
       properties:
         issuer:
           type: string
-          enum: [fifth_element, twist_entertainment]
+          enum: [fifth_element, twist_entertainment, avibetech]
         clientName:
           type: string
           minLength: 1
@@ -5192,7 +5192,7 @@ components:
           type: integer
         issuer:
           type: string
-          enum: [fifth_element, twist_entertainment]
+          enum: [fifth_element, twist_entertainment, avibetech]
         invoiceNumber:
           type: string
         clientName:
